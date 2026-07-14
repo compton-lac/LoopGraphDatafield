@@ -1,0 +1,87 @@
+<drawables>
+    <bitmap id="LauncherIcon" filename="launcher_65_65.png" />
+
+    <!-- Trend arrows, white (dark backgrounds) -->
+    <bitmap id="Flat" filename="Flat.svg" scaleX="10%" scaleY="10%" scaleRelativeTo="screen">
+        <palette>
+            <color>FFFFFF</color>
+        </palette>
+    </bitmap>
+    <bitmap id="Unknown" filename="Unknown.svg" scaleX="10%" scaleY="10%" scaleRelativeTo="screen">
+        <palette>
+            <color>FFFFFF</color>
+        </palette>
+    </bitmap>
+    <bitmap id="FortyFiveUp" filename="FortyFiveUp.svg" scaleX="10%" scaleY="10%" scaleRelativeTo="screen">
+        <palette>
+            <color>FFFFFF</color>
+        </palette>
+    </bitmap>
+    <bitmap id="FortyFiveDown" filename="FortyFiveDown.svg" scaleX="10%" scaleY="10%" scaleRelativeTo="screen">
+        <palette>
+            <color>FFFFFF</color>
+        </palette>
+    </bitmap>
+    <bitmap id="SingleUp" filename="SingleUp.svg" scaleX="10%" scaleY="10%" scaleRelativeTo="screen">
+        <palette>
+            <color>FFFFFF</color>
+        </palette>
+    </bitmap>
+    <bitmap id="SingleDown" filename="SingleDown.svg" scaleX="10%" scaleY="10%" scaleRelativeTo="screen">
+        <palette>
+            <color>FFFFFF</color>
+        </palette>
+    </bitmap>
+    <bitmap id="DoubleUp" filename="DoubleUp.svg" scaleX="10%" scaleY="10%" scaleRelativeTo="screen">
+        <palette>
+            <color>FFFFFF</color>
+        </palette>
+    </bitmap>
+    <bitmap id="DoubleDown" filename="DoubleDown.svg" scaleX="10%" scaleY="10%" scaleRelativeTo="screen">
+        <palette>
+            <color>FFFFFF</color>
+        </palette>
+    </bitmap>
+
+    <!-- Trend arrows, black (light backgrounds) -->
+    <bitmap id="FlatB" filename="Flat.svg" scaleX="10%" scaleY="10%" scaleRelativeTo="screen">
+        <palette>
+            <color>000000</color>
+        </palette>
+    </bitmap>
+    <bitmap id="UnknownB" filename="Unknown.svg" scaleX="10%" scaleY="10%" scaleRelativeTo="screen">
+        <palette>
+            <color>000000</color>
+        </palette>
+    </bitmap>
+    <bitmap id="FortyFiveUpB" filename="FortyFiveUp.svg" scaleX="10%" scaleY="10%" scaleRelativeTo="screen">
+        <palette>
+            <color>000000</color>
+        </palette>
+    </bitmap>
+    <bitmap id="FortyFiveDownB" filename="FortyFiveDown.svg" scaleX="10%" scaleY="10%" scaleRelativeTo="screen">
+        <palette>
+            <color>000000</color>
+        </palette>
+    </bitmap>
+    <bitmap id="SingleUpB" filename="SingleUp.svg" scaleX="10%" scaleY="10%" scaleRelativeTo="screen">
+        <palette>
+            <color>000000</color>
+        </palette>
+    </bitmap>
+    <bitmap id="SingleDownB" filename="SingleDown.svg" scaleX="10%" scaleY="10%" scaleRelativeTo="screen">
+        <palette>
+            <color>000000</color>
+        </palette>
+    </bitmap>
+    <bitmap id="DoubleUpB" filename="DoubleUp.svg" scaleX="10%" scaleY="10%" scaleRelativeTo="screen">
+        <palette>
+            <color>000000</color>
+        </palette>
+    </bitmap>
+    <bitmap id="DoubleDownB" filename="DoubleDown.svg" scaleX="10%" scaleY="10%" scaleRelativeTo="screen">
+        <palette>
+            <color>000000</color>
+        </palette>
+    </bitmap>
+</drawables>

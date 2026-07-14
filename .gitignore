@@ -1,0 +1,6 @@
+dist/
+bin/
+*.prg
+*.prg.debug.xml
+.DS_Store
+developer_key.*
