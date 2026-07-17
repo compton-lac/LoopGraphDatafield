@@ -3,7 +3,8 @@
 //               COB, plus a multi-hour glucose graph drawn from the history
 //               buffer. Drawn directly (no XML layout) so the graph can use
 //               whatever field area the Edge gives us.
-// AUTHORS : Fork of the Trio datafield by ivalkou / Pierre Lagarde
+// AUTHORS : Fork of the Trio Datafield by Ivan Valkou / Pierre Lagarde;
+//           upstream repository by Robert Günther (mountrcg)
 //           (https://github.com/ivalkou, https://github.com/avouspierre);
 //           graph rendering added for Loop Graph.
 // COPYRIGHT : (c) 2023 ivalkou / Lagarde; modifications (c) 2026

@@ -13,12 +13,16 @@ fingerstick or your CGM app. Provided as-is, untested except by its author.
 
 ## Attribution
 
-This is a fork of the Trio Datafield, originally created by **ivalkou**
+This is a fork of the Trio Datafield, originally created by **Ivan Valkou**
 (https://github.com/ivalkou) and **Pierre Lagarde**
 (https://github.com/avouspierre), © 2023 ivalkou / Lagarde. The upstream
-repository this fork is based on is maintained by **Robert (mountrcg,
-https://github.com/mountrcg)**, who has kindly confirmed we may build on his
-code and share the result. Thanks to all three.
+repository this fork is based on is maintained by **Robert Günther**
+(mountrcg, https://github.com/mountrcg), who has kindly confirmed we may
+build on his code and share the result. Thanks to all three.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
 
 Changes from upstream:
 - Keeps the **full glucose history array** the phone sends (upstream stored

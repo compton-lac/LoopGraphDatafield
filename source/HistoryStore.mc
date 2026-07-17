@@ -3,7 +3,8 @@
 //               Merges readings from incoming phone messages into a small
 //               newest-first ring buffer in Application.Storage so the view
 //               can draw a graph spanning several hours.
-// AUTHORS : Fork of the Trio datafield by ivalkou / Pierre Lagarde
+// AUTHORS : Fork of the Trio Datafield by Ivan Valkou / Pierre Lagarde;
+//           upstream repository by Robert Günther (mountrcg)
 //           (https://github.com/ivalkou, https://github.com/avouspierre);
 //           history buffer added for Loop Graph.
 // COPYRIGHT : (c) 2023 ivalkou / Lagarde; modifications (c) 2026

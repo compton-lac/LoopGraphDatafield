@@ -2,7 +2,8 @@
 // DESCRIPTION : Application for the Loop Graph datafield: shows current
 //               glucose plus a multi-hour graph, fed over BLE by a Loop
 //               (or Trio) phone app speaking the Trio watch-state format.
-// AUTHORS : Fork of the Trio datafield by ivalkou / Pierre Lagarde
+// AUTHORS : Fork of the Trio Datafield by Ivan Valkou / Pierre Lagarde;
+//           upstream repository by Robert Günther (mountrcg)
 //           (https://github.com/ivalkou, https://github.com/avouspierre).
 // COPYRIGHT : (c) 2023 ivalkou / Lagarde; modifications (c) 2026
 //
