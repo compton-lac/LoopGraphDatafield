@@ -374,29 +374,25 @@ class LoopGraphDataFieldView extends WatchUi.DataField {
         }
     }
 
-    // Forecast line (dashed, pen 2) and envelope edges (dashed, pen 1). The
-    // edges keep the cone crisp, and on displays where the pale fill
-    // quantizes badly (e.g. monochrome) they still convey the full range.
+    // Forecast line for single-line senders (e.g. Loop): dashed, pen 2.
+    // When an envelope is present, the filled cone alone represents the
+    // forecast — no centerline, no edge dashes.
     hidden function drawForecastDashes(dc as Dc) as Void {
+        if (mPredMax.size() > 1 || mPredicted.size() == 0) {
+            return;
+        }
         dc.setColor(mDark ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        var series = [mPredicted, mPredMax, mPredMin];
-        for (var f = 0; f < series.size(); f++) {
-            var entries = series[f];
-            if (entries.size() == 0) {
-                continue;
+        dc.setPenWidth(2);
+        var prevX = mAnchorX;
+        var prevY = mAnchorY;
+        for (var i = 0; i < mPredicted.size(); i++) {
+            var px = mGx + (((mPredicted[i][0] as Number) - mStartSec) * mGw) / mTotalSec;
+            var py = mGy + mGh - ((((mPredicted[i][1] as Number) - mMinVal) * mGh) / mRange);
+            if (prevX >= 0) {
+                drawDashedLine(dc, prevX, prevY, px, py);
             }
-            dc.setPenWidth(f == 0 ? 2 : 1);
-            var prevX = mAnchorX;
-            var prevY = mAnchorY;
-            for (var i = 0; i < entries.size(); i++) {
-                var px = mGx + (((entries[i][0] as Number) - mStartSec) * mGw) / mTotalSec;
-                var py = mGy + mGh - ((((entries[i][1] as Number) - mMinVal) * mGh) / mRange);
-                if (prevX >= 0) {
-                    drawDashedLine(dc, prevX, prevY, px, py);
-                }
-                prevX = px;
-                prevY = py;
-            }
+            prevX = px;
+            prevY = py;
         }
         dc.setPenWidth(1);
     }
