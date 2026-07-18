@@ -102,14 +102,24 @@ class LoopGraphDataFieldView extends WatchUi.DataField {
         //  - Short, narrower fields: text only
         // "Tall" is relative to the device screen (>= 1/3 of its height).
         var tallField = (height * 3 >= System.getDeviceSettings().screenHeight);
-        // Round screens clip field corners; inset drawn content when the
-        // system reports the field as obscured.
-        var inset = 2;
-        if (DataField.getObscurityFlags() != 0) {
-            inset = width / 10;
+        // Round screens clip field edges; inset drawn content only on the
+        // sides the system reports as obscured (a mid-screen strip is only
+        // clipped left/right, so it keeps its full height).
+        var flags = DataField.getObscurityFlags();
+        var insetX = 2;
+        var insetTop = 2;
+        var insetBottom = 2;
+        if ((flags & (OBSCURE_LEFT | OBSCURE_RIGHT)) != 0) {
+            insetX = width / 10;
+        }
+        if ((flags & OBSCURE_TOP) != 0) {
+            insetTop = (width / 10 < height / 4) ? width / 10 : height / 4;
+        }
+        if ((flags & OBSCURE_BOTTOM) != 0) {
+            insetBottom = (width / 10 < height / 4) ? width / 10 : height / 4;
         }
         if (!tallField && (width * 4 >= System.getDeviceSettings().screenWidth * 3)) {
-            if (drawGraph(dc, status, inset, inset, width - 2 * inset, height - 2 * inset, fgColor, themeIsDark)) {
+            if (drawGraph(dc, status, insetX, insetTop, width - 2 * insetX, height - insetTop - insetBottom, fgColor, themeIsDark)) {
                 return;
             }
             // No data to plot yet: fall through to the text layout.
@@ -129,7 +139,7 @@ class LoopGraphDataFieldView extends WatchUi.DataField {
 
         if (showGraph) {
             var graphTop = headerY + headerHeight + 4;
-            drawGraph(dc, status, inset, graphTop, width - 2 * inset, height - graphTop - inset, fgColor, themeIsDark);
+            drawGraph(dc, status, insetX, graphTop, width - 2 * insetX, height - graphTop - insetBottom, fgColor, themeIsDark);
         }
     }
 
@@ -405,13 +415,23 @@ class LoopGraphDataFieldView extends WatchUi.DataField {
         dc.setPenWidth(1);
     }
 
-    // Axis labels (top = max, bottom = min) drawn last so nothing obscures
-    // them, converted to display units.
+    // Axis labels drawn last so nothing obscures them, converted to display
+    // units. Placement adapts to the pane height: max at top / min at bottom
+    // when both fit without overlapping; a single "min-max" range line when
+    // only one row fits; nothing when the pane is shorter than the font.
     hidden function drawAxisLabels(dc as Dc, status) as Void {
         var labelFont = Graphics.FONT_SYSTEM_TINY;
+        var labelHeight = dc.getFontHeight(labelFont);
+        if (mGh < labelHeight) {
+            return;
+        }
         dc.setColor(mDark ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(mGx + 1, mGy, labelFont, formatGlucose(mMinVal + mRange, status), Graphics.TEXT_JUSTIFY_LEFT);
-        dc.drawText(mGx + 1, mGy + mGh - dc.getFontHeight(labelFont), labelFont, formatGlucose(mMinVal, status), Graphics.TEXT_JUSTIFY_LEFT);
+        if (mGh >= 2 * labelHeight + 4) {
+            dc.drawText(mGx + 1, mGy, labelFont, formatGlucose(mMinVal + mRange, status), Graphics.TEXT_JUSTIFY_LEFT);
+            dc.drawText(mGx + 1, mGy + mGh - labelHeight, labelFont, formatGlucose(mMinVal, status), Graphics.TEXT_JUSTIFY_LEFT);
+        } else {
+            dc.drawText(mGx + 1, mGy, labelFont, formatGlucose(mMinVal, status) + "-" + formatGlucose(mMinVal + mRange, status), Graphics.TEXT_JUSTIFY_LEFT);
+        }
 
         // Glucose age ("4m") in the upper right: minutes since the newest
         // reading, refreshed by the once-per-second redraw — tells the rider
