@@ -1,4 +1,7 @@
 <strings>
     <string id="AppName">Loop Graph</string>
     <string id="label">BG</string>
+    <string id="unitInsulin">U</string>
+    <string id="unitGrams">g</string>
+    <string id="unitMinutes">m</string>
 </strings>

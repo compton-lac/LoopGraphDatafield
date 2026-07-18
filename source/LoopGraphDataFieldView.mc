@@ -55,8 +55,16 @@ class LoopGraphDataFieldView extends WatchUi.DataField {
     hidden var mPredMin = [] as Lang.Array<Lang.Array<Lang.Number> >;
     hidden var mPredMax = [] as Lang.Array<Lang.Array<Lang.Number> >;
 
+    // Unit suffixes from string resources (localizable), cached once
+    hidden var mUnitInsulin = "U";
+    hidden var mUnitGrams = "g";
+    hidden var mUnitMinutes = "m";
+
     function initialize() {
         DataField.initialize();
+        mUnitInsulin = WatchUi.loadResource(Rez.Strings.unitInsulin);
+        mUnitGrams = WatchUi.loadResource(Rez.Strings.unitGrams);
+        mUnitMinutes = WatchUi.loadResource(Rez.Strings.unitMinutes);
     }
 
     function compute(info) {
@@ -134,8 +142,8 @@ class LoopGraphDataFieldView extends WatchUi.DataField {
         var sideInset = width * 5 / 100 + 4;
         var row1CenterY = headerY + row1Height / 2;
 
-        var iobString = getIOBText(status) + "U";
-        var cobString = getCOBText(status) + "g";
+        var iobString = getIOBText(status) + mUnitInsulin;
+        var cobString = getCOBText(status) + mUnitGrams;
         var showSides = tallField || (width >= 170);
 
         // Row 1 lives between these bounds: the full width in tall fields,
@@ -404,6 +412,15 @@ class LoopGraphDataFieldView extends WatchUi.DataField {
         dc.setColor(mDark ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(mGx + 1, mGy, labelFont, formatGlucose(mMinVal + mRange, status), Graphics.TEXT_JUSTIFY_LEFT);
         dc.drawText(mGx + 1, mGy + mGh - dc.getFontHeight(labelFont), labelFont, formatGlucose(mMinVal, status), Graphics.TEXT_JUSTIFY_LEFT);
+
+        // Glucose age ("4m") in the upper right: minutes since the newest
+        // reading, refreshed by the once-per-second redraw — tells the rider
+        // when to expect the next update. (The background color tracks loop
+        // staleness separately.)
+        var glucoseMinutes = getGlucoseMinutes(status);
+        if (glucoseMinutes >= 0) {
+            dc.drawText(mGx + mGw - 1, mGy, labelFont, glucoseMinutes.format("%d") + mUnitMinutes, Graphics.TEXT_JUSTIFY_RIGHT);
+        }
     }
 
     // Visible past points (history buffer is newest-first) into mPoints
@@ -560,6 +577,25 @@ class LoopGraphDataFieldView extends WatchUi.DataField {
             }
         }
         return "--";
+    }
+
+    // Minutes since the newest glucose reading (-1 when unknown)
+    function getGlucoseMinutes(status) as Number {
+        if (status instanceof Dictionary) {
+            var glucoseDate = status["glucoseDate"];
+            if (glucoseDate == null) {
+                return -1;
+            }
+            if (!(glucoseDate instanceof Number || glucoseDate instanceof Long)) {
+                return -1;
+            }
+            var deltaSeconds = Time.now().value() - (glucoseDate.toLong() / 1000);
+            if (deltaSeconds <= 0) {
+                return 0;
+            }
+            return (deltaSeconds / 60).toNumber();
+        }
+        return -1;
     }
 
     function getMinutes(status) as Number {
