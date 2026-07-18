@@ -426,7 +426,10 @@ class LoopGraphDataFieldView extends WatchUi.DataField {
             return;
         }
         dc.setColor(mDark ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        if (mGh >= 2 * labelHeight + 4) {
+        // Font heights include line leading, so two rows fit visually a
+        // little below 2x the reported height — prefer the stacked labels
+        // (they land on the scale extremes) whenever the glyphs won't collide.
+        if (mGh >= 2 * labelHeight - 6) {
             dc.drawText(mGx + 1, mGy, labelFont, formatGlucose(mMinVal + mRange, status), Graphics.TEXT_JUSTIFY_LEFT);
             dc.drawText(mGx + 1, mGy + mGh - labelHeight, labelFont, formatGlucose(mMinVal, status), Graphics.TEXT_JUSTIFY_LEFT);
         } else {
