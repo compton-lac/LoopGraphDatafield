@@ -39,29 +39,15 @@ module HistoryStore {
         if (first instanceof Dictionary) {
             Application.Storage.setValue("status", first as Dictionary);
 
-            // Predicted glucose: [ms, mg/dL] pairs, replaced wholesale each
-            // message (and cleared when absent, so stale forecasts never
-            // linger). Sampling interval is not assumed; only timestamps.
-            var predicted = [];
-            var rawPredicted = (first as Dictionary)["predicted"];
-            if (rawPredicted instanceof Array) {
-                for (var p = 0; p < rawPredicted.size(); p++) {
-                    var pair = rawPredicted[p];
-                    if (!(pair instanceof Array) || pair.size() < 2) {
-                        continue;
-                    }
-                    var ms = pair[0];
-                    var value = pair[1];
-                    if (!(ms instanceof Number || ms instanceof Long)) {
-                        continue;
-                    }
-                    if (!(value instanceof Number || value instanceof Long || value instanceof Float || value instanceof Double)) {
-                        continue;
-                    }
-                    predicted.add([(ms.toLong() / 1000).toNumber(), value.toNumber()]);
-                }
-            }
-            Application.Storage.setValue("predicted", predicted);
+            // Forecast data, replaced wholesale each message (and cleared when
+            // absent, so stale forecasts never linger):
+            //  - "predicted": a single forecast line (e.g. Loop)
+            //  - "predictedMin"/"predictedMax": the envelope across all of the
+            //    sender's forecast curves (e.g. Trio's cone of uncertainty)
+            // All are [ms, mg/dL] pairs; sampling interval is not assumed.
+            Application.Storage.setValue("predicted", parsePairs((first as Dictionary)["predicted"]));
+            Application.Storage.setValue("predictedMin", parsePairs((first as Dictionary)["predictedMin"]));
+            Application.Storage.setValue("predictedMax", parsePairs((first as Dictionary)["predictedMax"]));
         }
 
         var history = Application.Storage.getValue("history");
@@ -103,6 +89,31 @@ module HistoryStore {
             history = history.slice(0, MAX_POINTS);
         }
         Application.Storage.setValue("history", history);
+    }
+
+    // Converts a wire array of [ms, mg/dL] pairs into [[seconds, value]],
+    // dropping anything malformed. Returns [] for missing/invalid input.
+    function parsePairs(raw) as Array {
+        var pairs = [];
+        if (!(raw instanceof Array)) {
+            return pairs;
+        }
+        for (var i = 0; i < raw.size(); i++) {
+            var pair = raw[i];
+            if (!(pair instanceof Array) || pair.size() < 2) {
+                continue;
+            }
+            var ms = pair[0];
+            var value = pair[1];
+            if (!(ms instanceof Number || ms instanceof Long)) {
+                continue;
+            }
+            if (!(value instanceof Number || value instanceof Long || value instanceof Float || value instanceof Double)) {
+                continue;
+            }
+            pairs.add([(ms.toLong() / 1000).toNumber(), value.toNumber()]);
+        }
+        return pairs;
     }
 
     // Inserts a reading keeping the buffer sorted newest-first; readings

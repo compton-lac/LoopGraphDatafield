@@ -1,8 +1,15 @@
 //**********************************************************************
 // DESCRIPTION : Datafield view: current glucose with trend arrow, IOB and
-//               COB, plus a multi-hour glucose graph drawn from the history
-//               buffer. Drawn directly (no XML layout) so the graph can use
-//               whatever field area the Edge gives us.
+//               COB, plus a multi-hour glucose graph (history dots, optional
+//               forecast line, optional min/max forecast cone) drawn from the
+//               storage buffers. Drawn directly (no XML layout) so the graph
+//               can use whatever field area the device gives us.
+//
+//               STACK DISCIPLINE: datafield call stacks are tiny and count
+//               local-variable slots, not just frames. Shared graph geometry
+//               lives in instance members, rendering is split into small
+//               sequential methods whose frames pop before the next starts,
+//               and helper chains stay at most one call deep.
 // AUTHORS : Fork of the Trio Datafield by Ivan Valkou / Pierre Lagarde;
 //           upstream repository by Robert Günther (mountrcg)
 //           (https://github.com/ivalkou, https://github.com/avouspierre);
@@ -21,12 +28,32 @@ import Toybox.WatchUi;
 
 class LoopGraphDataFieldView extends WatchUi.DataField {
 
-    // Graph window (2 h of history + 1 h of prediction) and thresholds
+    // Graph window (2 h of history + 1 h of forecast) and thresholds
     // (mg/dL; converted for display only)
     private const PAST_WINDOW_SEC = 2 * 3600;
     private const FUTURE_WINDOW_SEC = 3600;
     private const LOW_THRESHOLD = 70;
     private const HIGH_THRESHOLD = 180;
+
+    // Graph state shared between the rendering stages (members, not locals,
+    // to keep stack frames small)
+    hidden var mGx = 0;
+    hidden var mGy = 0;
+    hidden var mGw = 0;
+    hidden var mGh = 0;
+    hidden var mNow = 0;
+    hidden var mStartSec = 0;
+    hidden var mTotalSec = 1;
+    hidden var mMinVal = 0;
+    hidden var mRange = 1;
+    hidden var mAnchorX = -1;
+    hidden var mAnchorY = -1;
+    hidden var mFgColor = Graphics.COLOR_BLACK;
+    hidden var mDark = false;
+    hidden var mPoints = [] as Lang.Array<Lang.Array<Lang.Number> >;
+    hidden var mPredicted = [] as Lang.Array<Lang.Array<Lang.Number> >;
+    hidden var mPredMin = [] as Lang.Array<Lang.Array<Lang.Number> >;
+    hidden var mPredMax = [] as Lang.Array<Lang.Array<Lang.Number> >;
 
     function initialize() {
         DataField.initialize();
@@ -44,10 +71,8 @@ class LoopGraphDataFieldView extends WatchUi.DataField {
             status = null;
         }
 
-        var minutes = getMinutes(status);
-        var loopColor = getLoopColor(minutes);
+        var loopColor = getLoopColor(getMinutes(status));
         var themeIsDark = (getBackgroundColor() == Graphics.COLOR_BLACK);
-        var alertBackground = (loopColor == Graphics.COLOR_RED) || (loopColor == Graphics.COLOR_YELLOW);
 
         var fgColor;
         if (loopColor == Graphics.COLOR_RED) {
@@ -67,52 +92,54 @@ class LoopGraphDataFieldView extends WatchUi.DataField {
         //  - Tall fields (double height or more): header text + graph
         //  - Short, screen-wide fields: graph only
         //  - Short, narrower fields: text only
-        // A user can combine a graph-only field with a text-only field.
-        // "Tall" is relative to the device screen (>= 1/3 of its height):
-        // single-height Edge fields run ~1/5 or less, double-height ~2/5.
-        var deviceSettings = System.getDeviceSettings();
-        var screenWidth = deviceSettings.screenWidth;
-        var tallField = (height * 3 >= deviceSettings.screenHeight);
+        // "Tall" is relative to the device screen (>= 1/3 of its height).
+        var tallField = (height * 3 >= System.getDeviceSettings().screenHeight);
         // Round screens clip field corners; inset drawn content when the
         // system reports the field as obscured.
         var inset = 2;
         if (DataField.getObscurityFlags() != 0) {
             inset = width / 10;
         }
-        if (!tallField && (width * 4 >= screenWidth * 3)) {
+        if (!tallField && (width * 4 >= System.getDeviceSettings().screenWidth * 3)) {
             if (drawGraph(dc, status, inset, inset, width - 2 * inset, height - 2 * inset, fgColor, themeIsDark)) {
                 return;
             }
             // No data to plot yet: fall through to the text layout.
         }
 
-        // Adaptive sizing: tall fields get a huge numeric glucose font and a
-        // second header row for IOB/COB; shorter fields use one row.
+        // Header layout: measure heights here (needed to place the graph),
+        // render in a separate frame that pops before drawGraph runs.
+        var row1Height = dc.getFontHeight(tallField ? Graphics.FONT_NUMBER_MILD : Graphics.FONT_SYSTEM_LARGE);
+        var row2Height = tallField ? dc.getFontHeight(Graphics.FONT_SYSTEM_LARGE) : 0;
+        var headerHeight = row1Height + row2Height;
+
+        var showGraph = tallField && ((height - headerHeight - 6) >= 50);
+        var headerY = showGraph ? 0 : (height - headerHeight) / 2;
+
+        var alertBackground = (loopColor == Graphics.COLOR_RED) || (loopColor == Graphics.COLOR_YELLOW);
+        drawHeader(dc, status, width, headerY, row1Height, tallField, fgColor, themeIsDark, alertBackground);
+
+        if (showGraph) {
+            var graphTop = headerY + headerHeight + 4;
+            drawGraph(dc, status, inset, graphTop, width - 2 * inset, height - graphTop - inset, fgColor, themeIsDark);
+        }
+    }
+
+    // ---- Header: BG + arrow + delta centered as one unit; IOB/COB on their
+    // own row (tall fields) or at the row edges (wider single-row fields) ----
+    hidden function drawHeader(dc as Dc, status, width as Number, headerY as Number, row1Height as Number, tallField as Boolean, fgColor as Number, themeIsDark as Boolean, alertBackground as Boolean) as Void {
         var bgFont = tallField ? Graphics.FONT_NUMBER_MILD : Graphics.FONT_SYSTEM_LARGE;
         var sideFont = tallField ? Graphics.FONT_SYSTEM_LARGE : Graphics.FONT_SYSTEM_SMALL;
         var deltaFont = tallField ? Graphics.FONT_SYSTEM_LARGE : Graphics.FONT_SYSTEM_SMALL;
         var sideInset = width * 5 / 100 + 4;
-
-        var row1Height = dc.getFontHeight(bgFont);
-        var row2Height = tallField ? dc.getFontHeight(sideFont) : 0;
-        var headerHeight = row1Height + row2Height;
-
-        var showGraph = tallField && ((height - headerHeight - 6) >= 50);
-        var headerY;
-        if (showGraph) {
-            headerY = 0;
-        } else {
-            headerY = (height - headerHeight) / 2;
-        }
         var row1CenterY = headerY + row1Height / 2;
 
         var iobString = getIOBText(status) + "U";
         var cobString = getCOBText(status) + "g";
         var showSides = tallField || (width >= 170);
 
-        // Row 1 lives between these bounds: the full width in tall fields
-        // (IOB/COB get their own row), or the space the side labels leave
-        // free in single-row fields.
+        // Row 1 lives between these bounds: the full width in tall fields,
+        // or the space the side labels leave free in single-row fields.
         var leftBound = 2;
         var rightBound = width - 2;
         if (showSides && !tallField) {
@@ -120,7 +147,6 @@ class LoopGraphDataFieldView extends WatchUi.DataField {
             rightBound = width - sideInset - dc.getTextWidthInPixels(cobString, sideFont) - 4;
         }
 
-        // ---- Row 1: BG + arrow + delta, centered as one unit ----
         var bgString = getGlucoseText(status);
         var bgWidth = dc.getTextWidthInPixels(bgString, bgFont);
         var gap = width * 2 / 100 + 2;
@@ -143,8 +169,7 @@ class LoopGraphDataFieldView extends WatchUi.DataField {
         }
 
         // Delta: prefer the full-size font, step down one size if the group
-        // would overflow (narrow quarter-width fields), drop it only as a
-        // last resort.
+        // would overflow, drop it only as a last resort.
         var deltaString = getDeltaText(status);
         if (deltaString != null) {
             var deltaWidth = dc.getTextWidthInPixels(deltaString, deltaFont);
@@ -179,9 +204,6 @@ class LoopGraphDataFieldView extends WatchUi.DataField {
             dc.drawText(groupX, row1CenterY - dc.getFontHeight(deltaFont) / 2, deltaFont, deltaString, Graphics.TEXT_JUSTIFY_LEFT);
         }
 
-        // ---- IOB and COB ----
-        // Tall fields: their own row under the glucose value. Shorter fields:
-        // at the edges of row 1, only when wide enough not to collide.
         if (showSides) {
             var sideY;
             if (tallField) {
@@ -190,174 +212,245 @@ class LoopGraphDataFieldView extends WatchUi.DataField {
                 sideY = row1CenterY - dc.getFontHeight(sideFont) / 2;
             }
 
-            var iobColor = fgColor;
+            var sideColor = fgColor;
             if (!alertBackground) {
-                iobColor = themeIsDark ? Graphics.COLOR_BLUE : Graphics.COLOR_DK_BLUE;
+                sideColor = themeIsDark ? Graphics.COLOR_BLUE : Graphics.COLOR_DK_BLUE;
             }
-            dc.setColor(iobColor, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(sideColor, Graphics.COLOR_TRANSPARENT);
             dc.drawText(sideInset, sideY, sideFont, iobString, Graphics.TEXT_JUSTIFY_LEFT);
 
             // Green to match Loop's carb chart color
-            var cobColor = fgColor;
             if (!alertBackground) {
-                cobColor = themeIsDark ? Graphics.COLOR_GREEN : Graphics.COLOR_DK_GREEN;
+                sideColor = themeIsDark ? Graphics.COLOR_GREEN : Graphics.COLOR_DK_GREEN;
             }
-            dc.setColor(cobColor, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(sideColor, Graphics.COLOR_TRANSPARENT);
             dc.drawText(width - sideInset, sideY, sideFont, cobString, Graphics.TEXT_JUSTIFY_RIGHT);
-        }
-
-        // ---- Graph ----
-        if (showGraph) {
-            var graphTop = headerY + headerHeight + 4;
-            drawGraph(dc, status, inset, graphTop, width - 2 * inset, height - graphTop - inset, fgColor, themeIsDark);
         }
     }
 
-    // Draws the graph and returns true; returns false (drawing nothing) when
-    // there is not enough data to plot.
+    // ---- Graph orchestrator: loads data into members, computes the scale,
+    // then runs the rendering stages sequentially (each in its own small
+    // frame). Returns false (drawing nothing) when there is too little data.
     function drawGraph(dc as Dc, status, x as Number, y as Number, w as Number, h as Number, fgColor as Number, themeIsDark as Boolean) as Boolean {
-        var history = Application.Storage.getValue("history");
-        if (!(history instanceof Lang.Array)) {
-            history = [];
-        }
-        var predictedStore = Application.Storage.getValue("predicted");
-        if (!(predictedStore instanceof Lang.Array)) {
-            predictedStore = [];
-        }
+        mGx = x;
+        mGy = y;
+        mGw = w;
+        mGh = h;
+        mFgColor = fgColor;
+        mDark = themeIsDark;
+        mNow = Time.now().value();
+        mStartSec = mNow - PAST_WINDOW_SEC;
 
-        var now = Time.now().value();
-        var startSec = now - PAST_WINDOW_SEC;
-
-        // Collect visible past points (history is newest-first)
-        var points = [] as Lang.Array<Lang.Array<Lang.Number> >;
-        var minVal = LOW_THRESHOLD;
-        var maxVal = HIGH_THRESHOLD;
-        for (var i = 0; i < history.size(); i++) {
-            var entry = history[i];
-            if (!(entry instanceof Lang.Array) || entry.size() < 2) {
-                continue;
-            }
-            var ts = entry[0] as Number;
-            var value = entry[1] as Number;
-            if (ts < startSec || ts > now + 60) {
-                continue;
-            }
-            points.add(entry);
-            if (value < minVal) { minVal = value; }
-            if (value > maxVal) { maxVal = value; }
-        }
-
-        // Collect prediction points inside the future window (ascending).
-        // Timestamps are used as-is; no sampling interval is assumed.
-        var predicted = [] as Lang.Array<Lang.Array<Lang.Number> >;
-        for (var i = 0; i < predictedStore.size(); i++) {
-            var entry = predictedStore[i];
-            if (!(entry instanceof Lang.Array) || entry.size() < 2) {
-                continue;
-            }
-            var ts = entry[0] as Number;
-            var value = entry[1] as Number;
-            if (ts <= now || ts > now + FUTURE_WINDOW_SEC) {
-                continue;
-            }
-            predicted.add(entry);
-            if (value < minVal) { minVal = value; }
-            if (value > maxVal) { maxVal = value; }
-        }
-
-        if (points.size() < 2) {
+        loadPastPoints();
+        if (mPoints.size() < 2) {
             return false;
         }
 
-        // Senders that predate the "predicted" extension (e.g. stock Trio)
-        // send no prediction: give history the full width instead of leaving
-        // an empty future pane.
-        var futureSec = (predicted.size() > 0) ? FUTURE_WINDOW_SEC : 0;
-        var totalSec = PAST_WINDOW_SEC + futureSec;
+        mPredicted = loadFuturePairs("predicted");
+        mPredMin = loadFuturePairs("predictedMin");
+        mPredMax = loadFuturePairs("predictedMax");
+        // Only use the envelope when both bounds are present
+        if (mPredMin.size() < 2 || mPredMax.size() < 2) {
+            mPredMin = [] as Lang.Array<Lang.Array<Lang.Number> >;
+            mPredMax = [] as Lang.Array<Lang.Array<Lang.Number> >;
+        }
 
+        // Senders without forecast data get the full width for history
+        // instead of an empty future pane.
+        var hasForecast = (mPredicted.size() > 0) || (mPredMax.size() > 0);
+        mTotalSec = PAST_WINDOW_SEC + (hasForecast ? FUTURE_WINDOW_SEC : 0);
+
+        computeScale();
+        computeAnchor();
+
+        drawCone(dc);
+        drawTicksAndThresholds(dc, hasForecast);
+        drawDots(dc);
+        drawForecastDashes(dc);
+        drawAxisLabels(dc, status);
+        return true;
+    }
+
+    // Vertical scale over history, forecasts, and thresholds, with padding
+    hidden function computeScale() as Void {
+        var minVal = LOW_THRESHOLD;
+        var maxVal = HIGH_THRESHOLD;
+        var series = [mPoints, mPredicted, mPredMin, mPredMax];
+        for (var f = 0; f < series.size(); f++) {
+            var entries = series[f];
+            for (var i = 0; i < entries.size(); i++) {
+                var value = entries[i][1] as Number;
+                if (value < minVal) { minVal = value; }
+                if (value > maxVal) { maxVal = value; }
+            }
+        }
         minVal -= 10;
         maxVal += 10;
         if (minVal < 39) { minVal = 39; }
-        var range = maxVal - minVal;
-        if (range < 1) { range = 1; }
+        mMinVal = minVal;
+        mRange = maxVal - minVal;
+        if (mRange < 1) { mRange = 1; }
+    }
 
-        var highColor = themeIsDark ? Graphics.COLOR_YELLOW : Graphics.COLOR_ORANGE;
-        var lowColor = Graphics.COLOR_RED;
-        var mutedColor = themeIsDark ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_DK_GRAY;
+    // Forecasts are anchored to the newest actual reading when it is recent
+    hidden function computeAnchor() as Void {
+        mAnchorX = -1;
+        mAnchorY = -1;
+        var newest = mPoints[0];
+        if (mNow - (newest[0] as Number) <= 900) {
+            mAnchorX = mGx + (((newest[0] as Number) - mStartSec) * mGw) / mTotalSec;
+            mAnchorY = mGy + mGh - ((((newest[1] as Number) - mMinVal) * mGh) / mRange);
+        }
+    }
 
-        // Hour tick marks across past and future
+    // Cone of uncertainty: filled band between the min/max forecast envelope,
+    // drawn first so everything else sits on top (most Garmin displays have
+    // no alpha blending, so a pale solid underneath stands in for
+    // translucency).
+    hidden function drawCone(dc as Dc) as Void {
+        if (mPredMax.size() < 2) {
+            return;
+        }
+        var band = [] as Lang.Array<[Lang.Numeric, Lang.Numeric]>;
+        if (mAnchorX >= 0) {
+            band.add([mAnchorX, mAnchorY]);
+        }
+        for (var i = 0; i < mPredMax.size(); i++) {
+            band.add([
+                mGx + (((mPredMax[i][0] as Number) - mStartSec) * mGw) / mTotalSec,
+                mGy + mGh - ((((mPredMax[i][1] as Number) - mMinVal) * mGh) / mRange)
+            ]);
+        }
+        for (var i = mPredMin.size() - 1; i >= 0; i--) {
+            band.add([
+                mGx + (((mPredMin[i][0] as Number) - mStartSec) * mGw) / mTotalSec,
+                mGy + mGh - ((((mPredMin[i][1] as Number) - mMinVal) * mGh) / mRange)
+            ]);
+        }
+        // Pale blue on light themes, deep blue on dark; quantizes to a
+        // reasonable neighbor on limited palettes.
+        dc.setColor(mDark ? 0x000055 : 0xAAAAFF, Graphics.COLOR_TRANSPARENT);
+        dc.fillPolygon(band);
+    }
+
+    hidden function drawTicksAndThresholds(dc as Dc, hasForecast as Boolean) as Void {
+        // Hour tick marks across past (and future when a forecast is shown)
         dc.setPenWidth(1);
-        dc.setColor(themeIsDark ? Graphics.COLOR_DK_GRAY : Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        var tick = startSec + (3600 - (startSec % 3600));
-        while (tick < now + futureSec) {
-            var tickX = x + ((tick - startSec) * w) / totalSec;
-            dc.drawLine(tickX, y, tickX, y + h);
+        dc.setColor(mDark ? Graphics.COLOR_DK_GRAY : Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        var tick = mStartSec + (3600 - (mStartSec % 3600));
+        var endSec = mStartSec + mTotalSec;
+        while (tick < endSec) {
+            var tickX = mGx + ((tick - mStartSec) * mGw) / mTotalSec;
+            dc.drawLine(tickX, mGy, tickX, mGy + mGh);
             tick += 3600;
         }
 
         // Threshold lines
-        var highY = y + h - (((HIGH_THRESHOLD - minVal) * h) / range);
-        var lowY = y + h - (((LOW_THRESHOLD - minVal) * h) / range);
-        dc.setColor(highColor, Graphics.COLOR_TRANSPARENT);
-        dc.drawLine(x, highY, x + w, highY);
-        dc.setColor(lowColor, Graphics.COLOR_TRANSPARENT);
-        dc.drawLine(x, lowY, x + w, lowY);
+        var lineY = mGy + mGh - (((HIGH_THRESHOLD - mMinVal) * mGh) / mRange);
+        dc.setColor(mDark ? Graphics.COLOR_YELLOW : Graphics.COLOR_ORANGE, Graphics.COLOR_TRANSPARENT);
+        dc.drawLine(mGx, lineY, mGx + mGw, lineY);
+        lineY = mGy + mGh - (((LOW_THRESHOLD - mMinVal) * mGh) / mRange);
+        dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
+        dc.drawLine(mGx, lineY, mGx + mGw, lineY);
+    }
 
-        // Past data: big dots only (no connecting lines), colored by range.
-        // Consecutive 5-minute points nearly touch, reading as a bold trace.
-        var radius = (w > 300) ? 5 : 4;
-        for (var i = points.size() - 1; i >= 0; i--) {
-            var ts = points[i][0] as Number;
-            var value = points[i][1] as Number;
-            var px = x + ((ts - startSec) * w) / totalSec;
-            var py = y + h - (((value - minVal) * h) / range);
+    // Past data: big dots only (no connecting lines), colored by range.
+    // Consecutive 5-minute points nearly touch, reading as a bold trace.
+    hidden function drawDots(dc as Dc) as Void {
+        var radius = (mGw > 300) ? 5 : 4;
+        for (var i = mPoints.size() - 1; i >= 0; i--) {
+            var value = mPoints[i][1] as Number;
+            var px = mGx + (((mPoints[i][0] as Number) - mStartSec) * mGw) / mTotalSec;
+            var py = mGy + mGh - (((value - mMinVal) * mGh) / mRange);
 
-            var pointColor = fgColor;
+            var pointColor = mFgColor;
             if (value < LOW_THRESHOLD) {
-                pointColor = lowColor;
+                pointColor = Graphics.COLOR_RED;
             } else if (value > HIGH_THRESHOLD) {
-                pointColor = highColor;
+                pointColor = mDark ? Graphics.COLOR_YELLOW : Graphics.COLOR_ORANGE;
             }
             dc.setColor(pointColor, Graphics.COLOR_TRANSPARENT);
             dc.fillCircle(px, py, radius);
         }
+    }
 
-        // Prediction: dashed line right of the "now" marker, anchored to the
-        // newest actual reading when it is recent.
-        if (predicted.size() > 0) {
-            dc.setPenWidth(2);
-            dc.setColor(mutedColor, Graphics.COLOR_TRANSPARENT);
-
-            var prevX = -1;
-            var prevY = -1;
-            var newest = points[0];
-            if (now - (newest[0] as Number) <= 900) {
-                prevX = x + (((newest[0] as Number) - startSec) * w) / totalSec;
-                prevY = y + h - ((((newest[1] as Number) - minVal) * h) / range);
+    // Forecast line (dashed, pen 2) and envelope edges (dashed, pen 1). The
+    // edges keep the cone crisp, and on displays where the pale fill
+    // quantizes badly (e.g. monochrome) they still convey the full range.
+    hidden function drawForecastDashes(dc as Dc) as Void {
+        dc.setColor(mDark ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+        var series = [mPredicted, mPredMax, mPredMin];
+        for (var f = 0; f < series.size(); f++) {
+            var entries = series[f];
+            if (entries.size() == 0) {
+                continue;
             }
-
-            for (var i = 0; i < predicted.size(); i++) {
-                var ts = predicted[i][0] as Number;
-                var value = predicted[i][1] as Number;
-                var px = x + ((ts - startSec) * w) / totalSec;
-                var py = y + h - (((value - minVal) * h) / range);
+            dc.setPenWidth(f == 0 ? 2 : 1);
+            var prevX = mAnchorX;
+            var prevY = mAnchorY;
+            for (var i = 0; i < entries.size(); i++) {
+                var px = mGx + (((entries[i][0] as Number) - mStartSec) * mGw) / mTotalSec;
+                var py = mGy + mGh - ((((entries[i][1] as Number) - mMinVal) * mGh) / mRange);
                 if (prevX >= 0) {
                     drawDashedLine(dc, prevX, prevY, px, py);
                 }
                 prevX = px;
                 prevY = py;
             }
-            dc.setPenWidth(1);
         }
+        dc.setPenWidth(1);
+    }
 
-        // Axis labels (top = max, bottom = min) drawn last so the dots never
-        // obscure them, converted to display units.
+    // Axis labels (top = max, bottom = min) drawn last so nothing obscures
+    // them, converted to display units.
+    hidden function drawAxisLabels(dc as Dc, status) as Void {
         var labelFont = Graphics.FONT_SYSTEM_TINY;
-        dc.setColor(themeIsDark ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x + 1, y, labelFont, formatGlucose(maxVal, status), Graphics.TEXT_JUSTIFY_LEFT);
-        dc.drawText(x + 1, y + h - dc.getFontHeight(labelFont), labelFont, formatGlucose(minVal, status), Graphics.TEXT_JUSTIFY_LEFT);
+        dc.setColor(mDark ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(mGx + 1, mGy, labelFont, formatGlucose(mMinVal + mRange, status), Graphics.TEXT_JUSTIFY_LEFT);
+        dc.drawText(mGx + 1, mGy + mGh - dc.getFontHeight(labelFont), labelFont, formatGlucose(mMinVal, status), Graphics.TEXT_JUSTIFY_LEFT);
+    }
 
-        return true;
+    // Visible past points (history buffer is newest-first) into mPoints
+    hidden function loadPastPoints() as Void {
+        mPoints = [] as Lang.Array<Lang.Array<Lang.Number> >;
+        var history = Application.Storage.getValue("history");
+        if (!(history instanceof Lang.Array)) {
+            return;
+        }
+        for (var i = 0; i < history.size(); i++) {
+            var entry = history[i];
+            if (!(entry instanceof Lang.Array) || entry.size() < 2) {
+                continue;
+            }
+            var ts = entry[0] as Number;
+            if (ts < mStartSec || ts > mNow + 60) {
+                continue;
+            }
+            mPoints.add(entry);
+        }
+    }
+
+    // A forecast series from Storage filtered to the future window, as
+    // [[seconds, mg/dL], ...] ascending. Timestamps are authoritative; no
+    // sampling interval is assumed.
+    hidden function loadFuturePairs(key as String) as Lang.Array<Lang.Array<Lang.Number> > {
+        var out = [] as Lang.Array<Lang.Array<Lang.Number> >;
+        var stored = Application.Storage.getValue(key);
+        if (!(stored instanceof Lang.Array)) {
+            return out;
+        }
+        for (var i = 0; i < stored.size(); i++) {
+            var entry = stored[i];
+            if (!(entry instanceof Lang.Array) || entry.size() < 2) {
+                continue;
+            }
+            var ts = entry[0] as Number;
+            if (ts <= mNow || ts > mNow + FUTURE_WINDOW_SEC) {
+                continue;
+            }
+            out.add(entry);
+        }
+        return out;
     }
 
     // Draws a dashed line using the current pen color and width.
@@ -383,7 +476,7 @@ class LoopGraphDataFieldView extends WatchUi.DataField {
         }
     }
 
-    // ---- Helpers ported from the Trio datafield ----
+    // ---- Text helpers (self-contained: no nested helper calls) ----
 
     function isMMOL(status) as Boolean {
         if (status instanceof Dictionary) {
@@ -408,8 +501,6 @@ class LoopGraphDataFieldView extends WatchUi.DataField {
         return 0.0;
     }
 
-    // Self-contained (no nested helper calls): datafield call stacks are
-    // shallow and this is called from inside drawGraph.
     function formatGlucose(value, status) as String {
         var mmol = false;
         if (status instanceof Dictionary) {

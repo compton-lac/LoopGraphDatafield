@@ -62,11 +62,19 @@ seed = '''
         }
         Application.Storage.setValue("history", hist);
         var pred = [];
+        var predMin = [];
+        var predMax = [];
         var predValues = [118, 126, 135, 145, 152, 157];
+        var predMinValues = [114, 118, 122, 126, 128, 128];
+        var predMaxValues = [122, 136, 152, 168, 178, 186];
         for (var i = 0; i < predValues.size(); i++) {
             pred.add([now + (i + 1) * 600, predValues[i]]);
+            predMin.add([now + (i + 1) * 600, predMinValues[i]]);
+            predMax.add([now + (i + 1) * 600, predMaxValues[i]]);
         }
         Application.Storage.setValue("predicted", pred);
+        Application.Storage.setValue("predictedMin", predMin);
+        Application.Storage.setValue("predictedMax", predMax);
         Application.Storage.setValue("status", {
             "sgv" => values[0],
             "date" => (now - 180).toLong() * 1000,
