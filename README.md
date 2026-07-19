@@ -1,43 +1,16 @@
 # Loop Graph — Garmin Edge datafield with a glucose graph
 
-A Garmin Connect IQ **datafield** for Edge bike computers that shows current
-blood glucose (with trend arrow and delta), insulin on board, carbs on board,
-and a **multi-hour glucose graph** — fed over Bluetooth by the
-[GarminDataFieldService](../GarminDataFieldService) Loop plugin (or by Trio),
-using the same message format as the published Trio Datafield. Works entirely
-offline.
+A Garmin Connect IQ datafield for Garmin devices (watches and bike computers) that shows current blood glucose (with trend arrow and delta), insulin on board, carbs on board, and a multi-hour glucose graph — fed over Bluetooth by the GarminDataFieldService Loop plugin (or by Trio), using the same message format as the published Trio Datafield. Works entirely offline.  Currently the display is optimized / tested primarily for larger devices (e.g. Edge); there may be better options for devices with smaller displays, though the design aim is for the display to adapt gracefully to display size. Reports welcome from other devices.  *I hope to put this on the Connect IQ store soon, but it's not there yet.*
 
-**Disclaimer:** This is a DIY project for personal use. It is **NOT** a medical
-device and must not be used for treatment decisions. Always confirm with a
-fingerstick or your CGM app. Provided as-is, untested except by its author.
+**Disclaimer:** This is a DIY project for personal use. It is **NOT** a medical device and must not be used for treatment decisions. Always confirm with a fingerstick or your CGM app. Provided as-is, untested except by its author.
 
 ## Attribution
 
-This is a fork of the Trio Datafield, originally created by **Ivan Valkou**
-(https://github.com/ivalkou) and **Pierre Lagarde**
-(https://github.com/avouspierre), © 2023 ivalkou / Lagarde. The upstream
-repository this fork is based on is maintained by **Robert Günther**
-(mountrcg, https://github.com/mountrcg), who has kindly confirmed we may
-build on his code and share the result. Thanks to all three.
+This is a fork of the Trio Datafield, originally created by **Ivan Valkou** (https://github.com/ivalkou) and **Pierre Lagarde** (https://github.com/avouspierre), © 2023 ivalkou / Lagarde. The upstream repository this fork is based on is maintained by **Robert Günther** (mountrcg, https://github.com/mountrcg), who has kindly confirmed we may build on his code and share the result. Thanks to all three.
 
 ## License
 
 MIT — see [LICENSE](LICENSE).
-
-Changes from upstream:
-- Keeps the **full glucose history array** the phone sends (upstream stored
-  only the newest entry) in a small ring buffer (`HistoryStore.mc`, 48 points)
-  persisted in `Application.Storage`.
-- Replaces the XML-layout text UI with direct drawing: header row
-  (IOB | BG + arrow + delta | COB) plus a **3-hour glucose graph** with
-  low/high threshold lines (70/180 mg/dL), hour tick marks, auto-scaled
-  Y-axis with min/max labels, gap-aware line segments, and out-of-range
-  points colored red/yellow.
-- Edge-only product list; new application UUID
-  (`2e18aaa2-2b57-47d3-8ace-f9cd27c0d765`) so it can coexist with the store
-  Trio Datafield.
-- Retains upstream's staleness coloring (background turns yellow at 8 min
-  since the last loop, red at 14) and mg/dL–mmol/L display conversion.
 
 ## Building
 
@@ -59,7 +32,7 @@ Changes from upstream:
    Or open the folder in VS Code with the *Monkey C* extension and use
    **Monkey C: Build for Device**.
 
-## Installing on the Edge
+## Installing on the Edge or other device
 
 1. Connect the Edge to your computer over USB.
    - **Older Edges (530/830/1030 and earlier):** the device mounts as a USB
