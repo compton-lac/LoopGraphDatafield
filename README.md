@@ -1,6 +1,6 @@
 # Loop Graph — Garmin Edge datafield with a glucose graph
 
-A Garmin Connect IQ datafield for Garmin devices (watches and bike computers) that shows current blood glucose (with trend arrow and delta), insulin on board, carbs on board, and a multi-hour glucose graph — fed over Bluetooth by the GarminDataFieldService Loop plugin (or by Trio), using the same message format as the published Trio Datafield. Works entirely offline.  Currently the display is optimized / tested primarily for larger devices (e.g. Edge); there may be better options for devices with smaller displays, though the design aim is for the display to adapt gracefully to display size. Reports welcome from other devices.  *I hope to put this on the Connect IQ store soon, but it's not there yet.*
+A Garmin Connect IQ datafield for Garmin devices (watches and bike computers) that shows current blood glucose (with trend arrow and delta), insulin on board, carbs on board, and a multi-hour glucose graph — fed over Bluetooth by the GarminSmartwatchKit watch plugin (Loop and Trio), the GarminDataFieldService Loop plugin, or Trio's built-in Garmin support, using the same message format as the published Trio Datafield. Works entirely offline.  Currently the display is optimized / tested primarily for larger devices (e.g. Edge); there may be better options for devices with smaller displays, though the design aim is for the display to adapt gracefully to display size. Reports welcome from other devices.  *I hope to put this on the Connect IQ store soon, but it's not there yet.*
 
 **Disclaimer:** This is a DIY project for personal use. It is **NOT** a medical device and must not be used for treatment decisions. Always confirm with a fingerstick or your CGM app. Provided as-is, untested except by its author.
 
@@ -78,3 +78,27 @@ Then use the simulator's *Simulation → App Data* (or the VS Code extension's
 Trio watch-state format (first entry with `sgv`, `date`, `glucoseDate`,
 `direction`, `iob`, `cob`, `units_hint`, …; subsequent entries with `date` and
 `sgv` for history).
+
+## Forecast formats
+
+The first entry of a message may carry a glucose forecast in any of these
+forms (all in mg/dL). The graph draws one forecast curve as a dashed line, and a
+range across several curves as a shaded cone:
+
+| Sender | Fields |
+|---|---|
+| GarminSmartwatchKit (Loop and Trio watch plugin) | `forecastDate` (ms) with `forecastLow` / `forecastHigh`: value arrays 5 minutes apart. When low equals high everywhere (Loop's single curve), it is drawn as a line. |
+| GarminDataFieldService (Loop service plugin) | `predicted`: `[ms, value]` pairs |
+| Pair-format cone | `predictedMin` / `predictedMax`: `[ms, value]` pairs |
+
+If both a pair format and `forecastLow`/`forecastHigh` are present, the pair
+format is used. A message without any forecast clears the one shown before.
+
+## Unit tests
+
+```bash
+"$SDK/bin/monkeyc" -f monkey.jungle -d edge540 -o test.prg \
+    -y developer_key.der --unit-test
+"$SDK/bin/connectiq" &          # the simulator must be running
+"$SDK/bin/monkeydo" test.prg edge540 -t
+```
