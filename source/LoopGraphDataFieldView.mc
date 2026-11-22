@@ -547,7 +547,7 @@ class LoopGraphDataFieldView extends WatchUi.DataField {
             if (mmol) {
                 return (value * 0.05556).format("%2.1f");
             }
-            return value.toNumber().format("%d");
+            return Math.round(value).toNumber().format("%d");
         }
         return "--";
     }
@@ -571,7 +571,7 @@ class LoopGraphDataFieldView extends WatchUi.DataField {
                 if (isMMOL(status)) {
                     text = converted.format("%2.1f");
                 } else {
-                    text = converted.toNumber().format("%d");
+                    text = Math.round(converted).toNumber().format("%d");
                 }
                 if (converted >= 0) {
                     return "+" + text;
@@ -596,7 +596,7 @@ class LoopGraphDataFieldView extends WatchUi.DataField {
         if (status instanceof Dictionary) {
             var cob = status["cob"];
             if (cob instanceof Number || cob instanceof Float || cob instanceof Double) {
-                return cob.toNumber().format("%d");
+                return Math.round(cob).toNumber().format("%d");
             }
         }
         return "--";
